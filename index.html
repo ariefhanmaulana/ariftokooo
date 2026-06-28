@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sistem e-Kasir</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet" />
+    <style>
+      body {
+        background-color: #f4f6f9;
+      }
+
+      /* Area Nota (Struk ATM style) */
+      .receipt-container {
+        width: 300px;
+        background: #fff;
+        margin: 20px auto;
+        padding: 15px;
+        box-shadow: 0px 4px 8px rgba(0, 0, 0, 0.1);
+        font-family: "Courier New", Courier, monospace;
+        font-size: 14px;
+        color: #000;
+      }
+      .receipt-header,
+      .receipt-footer {
+        text-align: center;
+      }
+      .receipt-header h5 {
+        font-weight: bold;
+        margin-bottom: 2px;
+        font-size: 16px;
+      }
+      .dashed-line {
+        border-top: 1px dashed #000;
+        margin: 10px 0;
+      }
+      .customer-info {
+        font-size: 12px;
+        line-height: 1.4;
+      }
+      .item-row {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 5px;
+      }
+      .item-name {
+        width: 50%;
+        word-wrap: break-word;
+      }
+      .item-qty {
+        width: 15%;
+        text-align: center;
+      }
+      .item-price {
+        width: 35%;
+        text-align: right;
+      }
+      .total-row {
+        display: flex;
+        justify-content: space-between;
+        font-weight: bold;
+      }
+      .payment-detail-row {
+        display: flex;
+        justify-content: space-between;
+        font-size: 13px;
+        margin-bottom: 3px;
+      }
+
+      /* Pengaturan Cetak (Print) */
+      @media print {
+        body * {
+          visibility: hidden;
+        }
+        .receipt-container,
+        .receipt-container * {
+          visibility: visible;
+        }
+        .receipt-container {
+          position: absolute;
+          left: 0;
+          top: 0;
+          margin: 0;
+          padding: 0;
+          box-shadow: none;
+          width: 100%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container mt-4 mb-5">
+      <div class="row">
+        <div class="col-md-6 mb-4">
+          <div class="card shadow-sm mb-3">
+            <div class="card-header bg-secondary text-white py-2">
+              <h6 class="mb-0">Data Customer</h6>
+            </div>
+            <div class="card-body py-2">
+              <div class="row">
+                <div class="col-md-6 mb-2">
+                  <label class="form-label" style="font-size: 14px">Nama Customer</label>
+                  <input type="text" class="form-control form-control-sm" id="custName" placeholder="Masukkan nama" oninput="updateCustomerInfo()" />
+                </div>
+                <div class="col-md-6 mb-2">
+                  <label class="form-label" style="font-size: 14px">No. HP</label>
+                  <input type="text" class="form-control form-control-sm" id="custPhone" placeholder="Masukkan nomor HP" oninput="updateCustomerInfo()" />
+                </div>
+                <div class="col-md-12 mb-2">
+                  <label class="form-label" style="font-size: 14px">Alamat</label>
+                  <input type="text" class="form-control form-control-sm" id="custAddress" placeholder="Masukkan alamat" oninput="updateCustomerInfo()" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card shadow-sm mb-3">
+            <div class="card-header bg-primary text-white py-2">
+              <h6 class="mb-0">Input Barang</h6>
+            </div>
+            <div class="card-body">
+              <div class="mb-2">
+                <label class="form-label" style="font-size: 14px">Nama Barang</label>
+                <input type="text" class="form-control form-control-sm" id="itemName" placeholder="Contoh: Kulkas 2 Pintu" />
+              </div>
+              <div class="row mb-3">
+                <div class="col-md-4">
+                  <label class="form-label" style="font-size: 14px">Jumlah</label>
+                  <input type="number" class="form-control form-control-sm" id="itemQty" value="1" min="1" />
+                </div>
+                <div class="col-md-8">
+                  <label class="form-label" style="font-size: 14px">Harga Satuan (Rp)</label>
+                  <input type="number" class="form-control form-control-sm" id="itemPrice" placeholder="Contoh: 2500000" />
+                </div>
+              </div>
+              <button class="btn btn-success btn-sm w-100" onclick="tambahBarang()">Tambah ke Nota</button>
+            </div>
+          </div>
+
+          <div class="card shadow-sm">
+            <div class="card-header bg-dark text-white py-2">
+              <h6 class="mb-0">Pembayaran</h6>
+            </div>
+            <div class="card-body">
+              <div class="mb-3">
+                <label class="form-label fw-bold">Metode Pembayaran</label>
+                <select class="form-select" id="paymentMethod" onchange="togglePaymentMethod()">
+                  <option value="tunai">Tunai</option>
+                  <option value="transfer">Transfer Bank</option>
+                  <option value="cicilan">Cicilan</option>
+                </select>
+              </div>
+
+              <div id="panelTunai">
+                <div class="mb-3">
+                  <label class="form-label">Uang Tunai (Rp)</label>
+                  <input type="number" class="form-control" id="tunai" placeholder="Jumlah uang bayar" oninput="updateReceiptPayment()" />
+                </div>
+              </div>
+
+              <div id="panelTransfer" style="display: none">
+                <div class="mb-3">
+                  <label class="form-label">Pilih Bank Tujuan</label>
+                  <select class="form-select" id="bankName" onchange="updateReceiptPayment()">
+                    <option value="">-- Pilih Bank --</option>
+                    <option value="BCA">BCA</option>
+                    <option value="Mandiri">Mandiri</option>
+                    <option value="BRI">BRI</option>
+                    <option value="BNI">BNI</option>
+                    <option value="BSI">BSI</option>
+                  </select>
+                </div>
+              </div>
+
+              <div id="panelCicilan" style="display: none">
+                <div class="row">
+                  <div class="col-md-12 mb-2">
+                    <label class="form-label">Uang Muka (DP) Rp</label>
+                    <input type="number" class="form-control form-control-sm" id="cicilanDp" placeholder="Masukkan jumlah DP" oninput="updateReceiptPayment()" />
+                  </div>
+                  <div class="col-md-6 mb-2">
+                    <label class="form-label">Durasi Utang</label>
+                    <input type="text" class="form-control form-control-sm" id="cicilanDurasi" placeholder="Contoh: 1 Tahun" oninput="updateReceiptPayment()" />
+                  </div>
+                  <div class="col-md-6 mb-2">
+                    <label class="form-label">Jumlah Setoran</label>
+                    <div class="input-group input-group-sm">
+                      <input type="number" class="form-control" id="cicilanKali" placeholder="Misal: 12" oninput="updateReceiptPayment()" />
+                      <span class="input-group-text">Kali</span>
+                    </div>
+                  </div>
+                  <div class="col-md-12 mb-3">
+                    <label class="form-label">Bayar Per Bulan (Rp)</label>
+                    <div class="input-group input-group-sm">
+                      <input type="number" class="form-control" id="cicilanPerBulan" placeholder="Nominal cicilan" oninput="updateReceiptPayment()" />
+                      <button class="btn btn-outline-secondary" onclick="hitungCicilanOtomatis()">Hitung Otomatis</button>
+                    </div>
+                    <small class="text-muted" style="font-size: 11px">*Klik hitung otomatis untuk membagi (Sisa Total) dengan jumlah setoran.</small>
+                  </div>
+                </div>
+              </div>
+
+              <button class="btn btn-warning w-100 fw-bold" onclick="cetakNota()">🖨️ Cetak Nota</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-md-6">
+          <div class="receipt-container" id="notaBayar">
+            <div class="receipt-header">
+              <h5>TOKO ELEKTRONIK LANA</h5>
+              <small>Jl. Teknologi No. 99, Indonesia<br />Telp: 0812-XXXX-XXXX</small>
+            </div>
+
+            <div class="dashed-line"></div>
+            <div id="tanggalWaktu" style="text-align: center; font-size: 11px; margin-bottom: 5px"></div>
+
+            <div class="customer-info">
+              <div><strong>Customer:</strong> <span id="lblCustName">-</span></div>
+              <div><strong>Alamat :</strong> <span id="lblCustAddress">-</span></div>
+              <div><strong>No. HP :</strong> <span id="lblCustPhone">-</span></div>
+            </div>
+
+            <div class="dashed-line"></div>
+
+            <div class="item-row" style="font-weight: bold">
+              <div class="item-name">Item</div>
+              <div class="item-qty">Qty</div>
+              <div class="item-price">Total</div>
+            </div>
+            <div class="dashed-line"></div>
+
+            <div id="daftarBarang"></div>
+
+            <div class="dashed-line"></div>
+            <div class="total-row mb-2">
+              <span>Total Belanja:</span>
+              <span id="totalHarga">Rp 0</span>
+            </div>
+
+            <div id="receiptPaymentArea">
+              <div class="payment-detail-row">
+                <span>Metode:</span>
+                <span>Tunai</span>
+              </div>
+              <div class="payment-detail-row">
+                <span>Tunai:</span>
+                <span id="lblTunai">Rp 0</span>
+              </div>
+              <div class="payment-detail-row">
+                <span>Kembali:</span>
+                <span id="lblKembali">Rp 0</span>
+              </div>
+            </div>
+
+            <div class="dashed-line"></div>
+            <div class="receipt-footer">
+              <p class="mb-0">Terima Kasih</p>
+              <small>Barang yang sudah dibeli tidak dapat ditukar/dikembalikan.</small>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      let totalBelanja = 0;
+
+      // Menampilkan Tanggal Realtime
+      const waktuSekarang = new Date();
+      document.getElementById("tanggalWaktu").innerText = waktuSekarang.toLocaleString("id-ID");
+
+      // Fungsi Format Rupiah
+      function formatRupiah(angka) {
+        if (isNaN(angka) || angka === "") return "Rp 0";
+        return (
+          "Rp " +
+          parseInt(angka)
+            .toString()
+            .replace(/\B(?=(\d{3})+(?!\d))/g, ".")
+        );
+      }
+
+      // Update Info Customer
+      function updateCustomerInfo() {
+        const name = document.getElementById("custName").value;
+        const address = document.getElementById("custAddress").value;
+        const phone = document.getElementById("custPhone").value;
+
+        document.getElementById("lblCustName").innerText = name ? name : "-";
+        document.getElementById("lblCustAddress").innerText = address ? address : "-";
+        document.getElementById("lblCustPhone").innerText = phone ? phone : "-";
+      }
+
+      // Menambah Barang
+      function tambahBarang() {
+        const nama = document.getElementById("itemName").value;
+        const qty = parseInt(document.getElementById("itemQty").value);
+        const harga = parseInt(document.getElementById("itemPrice").value);
+
+        if (nama === "" || isNaN(qty) || isNaN(harga)) {
+          alert("Mohon lengkapi data barang!");
+          return;
+        }
+
+        const subtotal = qty * harga;
+        totalBelanja += subtotal;
+
+        const itemHtml = `
+            <div class="item-row">
+                <div class="item-name">${nama}</div>
+                <div class="item-qty">${qty}x</div>
+                <div class="item-price">${formatRupiah(subtotal)}</div>
+            </div>
+        `;
+
+        document.getElementById("daftarBarang").innerHTML += itemHtml;
+        document.getElementById("totalHarga").innerText = formatRupiah(totalBelanja);
+
+        // Reset form barang
+        document.getElementById("itemName").value = "";
+        document.getElementById("itemQty").value = "1";
+        document.getElementById("itemPrice").value = "";
+        document.getElementById("itemName").focus();
+
+        updateReceiptPayment();
+      }
+
+      // Tampilkan/Sembunyikan Panel Input Berdasarkan Metode
+      function togglePaymentMethod() {
+        const method = document.getElementById("paymentMethod").value;
+
+        document.getElementById("panelTunai").style.display = "none";
+        document.getElementById("panelTransfer").style.display = "none";
+        document.getElementById("panelCicilan").style.display = "none";
+
+        if (method === "tunai") document.getElementById("panelTunai").style.display = "block";
+        if (method === "transfer") document.getElementById("panelTransfer").style.display = "block";
+        if (method === "cicilan") document.getElementById("panelCicilan").style.display = "block";
+
+        updateReceiptPayment();
+      }
+
+      // Hitung Cicilan Otomatis (Total - DP dibagi Jumlah Setoran)
+      function hitungCicilanOtomatis() {
+        const setoran = parseInt(document.getElementById("cicilanKali").value);
+        const dp = parseInt(document.getElementById("cicilanDp").value) || 0;
+
+        if (isNaN(setoran) || setoran <= 0) {
+          alert("Masukkan jumlah setoran terlebih dahulu!");
+          return;
+        }
+        if (totalBelanja === 0) {
+          alert("Belum ada barang di nota!");
+          return;
+        }
+        if (dp >= totalBelanja) {
+          alert("Nominal DP tidak boleh lebih besar atau sama dengan Total Belanja!");
+          return;
+        }
+
+        // Logika baru: (Total - DP) / Setoran
+        const sisaBayar = totalBelanja - dp;
+        const perBulan = Math.ceil(sisaBayar / setoran);
+
+        document.getElementById("cicilanPerBulan").value = perBulan;
+        updateReceiptPayment();
+      }
+
+      // Update Tampilan Pembayaran di Nota (Real-time)
+      function updateReceiptPayment() {
+        const method = document.getElementById("paymentMethod").value;
+        const receiptArea = document.getElementById("receiptPaymentArea");
+
+        let html = "";
+
+        if (method === "tunai") {
+          const tunai = parseInt(document.getElementById("tunai").value) || 0;
+          const kembali = tunai >= totalBelanja ? tunai - totalBelanja : 0;
+
+          html = `
+                <div class="payment-detail-row"><span>Metode:</span><span>Tunai</span></div>
+                <div class="payment-detail-row"><span>Tunai:</span><span>${formatRupiah(tunai)}</span></div>
+                <div class="payment-detail-row"><span>Kembali:</span><span>${formatRupiah(kembali)}</span></div>
+            `;
+        } else if (method === "transfer") {
+          const bank = document.getElementById("bankName").value || "-";
+
+          html = `
+                <div class="payment-detail-row"><span>Metode:</span><span>Transfer Bank</span></div>
+                <div class="payment-detail-row"><span>Bank Tujuan:</span><span>${bank}</span></div>
+                <div class="payment-detail-row"><span>Status:</span><span>LUNAS</span></div>
+            `;
+        } else if (method === "cicilan") {
+          // Render layout nota khusus untuk cicilan dengan DP
+          const dp = parseInt(document.getElementById("cicilanDp").value) || 0;
+          const sisaUtang = totalBelanja - dp > 0 ? totalBelanja - dp : 0;
+          const durasi = document.getElementById("cicilanDurasi").value || "-";
+          const setoran = document.getElementById("cicilanKali").value || "0";
+          const perBulan = document.getElementById("cicilanPerBulan").value || 0;
+
+          html = `
+                <div class="payment-detail-row"><span>Metode:</span><span>Kredit/Cicilan</span></div>
+                <div class="payment-detail-row"><span>DP:</span><span>${formatRupiah(dp)}</span></div>
+                <div class="payment-detail-row"><span>Sisa Utang:</span><span>${formatRupiah(sisaUtang)}</span></div>
+                <div class="payment-detail-row"><span>Tenor:</span><span>${setoran}x (${durasi})</span></div>
+                <div class="payment-detail-row"><span>Angsuran:</span><span>${formatRupiah(perBulan)}/bln</span></div>
+            `;
+        }
+
+        receiptArea.innerHTML = html;
+      }
+
+      // Validasi dan Cetak
+      function cetakNota() {
+        if (totalBelanja === 0) {
+          alert("Nota masih kosong!");
+          return;
+        }
+
+        const method = document.getElementById("paymentMethod").value;
+        if (method === "tunai") {
+          const tunai = parseInt(document.getElementById("tunai").value) || 0;
+          if (tunai < totalBelanja) {
+            alert("Uang tunai kurang!");
+            return;
+          }
+        } else if (method === "transfer") {
+          const bank = document.getElementById("bankName").value;
+          if (bank === "") {
+            alert("Pilih bank tujuan terlebih dahulu!");
+            return;
+          }
+        } else if (method === "cicilan") {
+          const perBulan = document.getElementById("cicilanPerBulan").value;
+          const dp = parseInt(document.getElementById("cicilanDp").value) || 0;
+
+          if (dp >= totalBelanja) {
+            alert("DP tidak valid (lebih besar dari total).");
+            return;
+          }
+          if (perBulan === "" || perBulan == 0) {
+            alert("Masukkan jumlah bayaran per bulan!");
+            return;
+          }
+        }
+
+        window.print();
+      }
+    </script>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+  </body>
+</html>
